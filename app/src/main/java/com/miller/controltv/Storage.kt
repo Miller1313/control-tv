@@ -78,6 +78,11 @@ class Storage(context: Context) {
         get() = prefs.getInt("design", 0).coerceIn(0, Designs.all.size - 1)
         set(v) { prefs.edit().putInt("design", v).apply() }
 
+    fun adbPort(host: String): Int = prefs.getInt("adbPort_$host", 0)
+    fun setAdbPort(host: String, port: Int) { prefs.edit().putInt("adbPort_$host", port).apply() }
+    fun adbPaired(host: String): Boolean = prefs.getBoolean("adbPaired_$host", false)
+    fun setAdbPaired(host: String, v: Boolean) { prefs.edit().putBoolean("adbPaired_$host", v).apply() }
+
     var autoKeyboard: Boolean
         get() = prefs.getBoolean("autoKeyboard", true)
         set(v) { prefs.edit().putBoolean("autoKeyboard", v).apply() }

@@ -49,6 +49,8 @@ class MainActivity : Activity(), RemoteClient.Listener {
     private lateinit var storage: Storage
     private lateinit var tls: Tls
     private lateinit var updater: Updater
+    private val adb by lazy { TvAdb(applicationContext) }
+    private val adbExec = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -215,6 +217,8 @@ class MainActivity : Activity(), RemoteClient.Listener {
         voiceRecording = false
         client?.close()
         worker.shutdown()
+        adbExec.execute { adb.disconnect() }
+        adbExec.shutdown()
     }
 
     override fun onResume() {
@@ -363,7 +367,7 @@ class MainActivity : Activity(), RemoteClient.Listener {
         texts.addView(statusRow)
         row.addView(texts)
 
-        row.addView(ui.iconButton(R.drawable.ic_palette, 44, Palette.SURFACE2, iconDp = 21) { showPersonalize() })
+        row.addView(ui.iconButton(R.drawable.ic_headset, 44, Palette.SURFACE2, iconDp = 21) { showTools() })
         row.addView(hGap(8))
         row.addView(ui.iconButton(R.drawable.ic_input, 44, Palette.SURFACE2, iconDp = 21) { showInputs() })
         row.addView(hGap(8))
@@ -1127,9 +1131,252 @@ class MainActivity : Activity(), RemoteClient.Listener {
                 main.postDelayed({ client?.key(code) }, 1600L + i * 380L)
             }
         } else {
-            lastLinkAt = System.currentTimeMillis()
-            c.openLink(a.link)
+            val pkg = a.link.removePrefix("market://launch?id=")
+            val host = device?.host
+            if (pkg != a.link && host != null && storage.adbPaired(host)) {
+                // Open it directly with ADB: works for apps that are not from the Play Store.
+                toast("Abriendo ${a.name}…")
+                runAdb(quiet = true, onFail = { lastLinkAt = System.currentTimeMillis(); client?.openLink(a.link) }) { tv ->
+                    if (!tv.launch(pkg)) main.post { lastLinkAt = System.currentTimeMillis(); client?.openLink(a.link) }
+                }
+            } else {
+                lastLinkAt = System.currentTimeMillis()
+                c.openLink(a.link)
+            }
         }
+    }
+
+    // ================================================================ advanced tools (ADB)
+
+    /**
+     * Runs [action] on the ADB thread after connecting to the TV.
+     * Asks to set up Wireless debugging when the TV does not know this phone yet.
+     */
+    private fun runAdb(quiet: Boolean = false, onFail: (() -> Unit)? = null, action: (TvAdb) -> Unit) {
+        val d = device
+        if (d == null) {
+            showDevicePicker(); return
+        }
+        if (!storage.adbPaired(d.host)) {
+            showAdbSetup(); return
+        }
+        adbExec.execute {
+            try {
+                val port = adb.connect(d.host, storage.adbPort(d.host))
+                storage.setAdbPort(d.host, port)
+                action(adb)
+            } catch (e: AdbNotPairedException) {
+                storage.setAdbPaired(d.host, false)
+                main.post {
+                    toast("El TV olvidó este teléfono. Vuelve a emparejar el modo avanzado.")
+                    showAdbSetup()
+                }
+            } catch (e: Exception) {
+                adb.disconnect()
+                main.post {
+                    if (onFail != null) onFail()
+                    if (!quiet || onFail == null) {
+                        toast("Modo avanzado: ${e.message ?: "no se pudo conectar"}. Revisa que la depuración inalámbrica siga activa.")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showTools() {
+        val d = device
+        val paired = d != null && storage.adbPaired(d.host)
+        ui.sheet("Herramientas", if (paired) "Modo avanzado activo en ${d!!.name}" else "Funciones extra usando la depuración inalámbrica del TV") { box, sheet ->
+            if (!paired) {
+                val info = ui.text(
+                    "Para desconectar los audífonos, ver la pantalla del TV y abrir cualquier app, " +
+                        "activa una sola vez la depuración inalámbrica del TV.",
+                    14f, Palette.TEXT
+                )
+                info.background = ui.rounded(Palette.SURFACE2, 16)
+                info.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+                box.addView(ui.matchWidth(info))
+                box.addView(ui.space(12))
+                box.addView(ui.matchWidth(ui.button("Configurar ahora", Palette.ACCENT, heightDp = 54) {
+                    sheet.dismiss(); showAdbSetup()
+                }))
+                return@sheet
+            }
+            box.addView(ui.matchWidth(ui.button("Liberar audífonos", Palette.ACCENT, heightDp = 58, iconRes = R.drawable.ic_headset) {
+                sheet.dismiss()
+                releaseHeadphones()
+            }))
+            val hint = ui.text(
+                "Apaga el Bluetooth del TV 25 segundos para que tus audífonos se conecten al teléfono, y luego lo vuelve a encender. Funciona con el TV apagado si sigue conectado al Wi-Fi.",
+                12f, Palette.MUTED
+            )
+            hint.setPadding(ui.dp(2), ui.dp(8), 0, ui.dp(14))
+            box.addView(hint)
+            box.addView(ui.grid(listOf(
+                ui.button("Apagar Bluetooth", Palette.SURFACE2, sizeSp = 13f) {
+                    runAdb { tv -> tv.setBluetooth(false); main.post { toast("Bluetooth del TV apagado") } }
+                },
+                ui.button("Encender Bluetooth", Palette.SURFACE2, sizeSp = 13f) {
+                    runAdb { tv -> tv.setBluetooth(true); main.post { toast("Bluetooth del TV encendido") } }
+                },
+            ), 2))
+            box.addView(ui.space(10))
+            box.addView(ui.matchWidth(ui.button("Ver pantalla del TV", Palette.SURFACE2, iconRes = R.drawable.ic_screen) {
+                sheet.dismiss(); showScreen()
+            }))
+            box.addView(ui.space(10))
+            box.addView(ui.matchWidth(ui.button("Liberar memoria del TV", Palette.SURFACE2, iconRes = R.drawable.ic_bolt) {
+                runAdb { tv -> tv.freeMemory(); main.post { toast("Apps en segundo plano cerradas") } }
+            }))
+            box.addView(ui.space(10))
+            box.addView(ui.matchWidth(ui.button("Volver a configurar", Palette.SURFACE, Palette.MUTED, sizeSp = 13f) {
+                sheet.dismiss(); showAdbSetup()
+            }))
+        }
+    }
+
+    private fun releaseHeadphones() {
+        runAdb { tv ->
+            tv.setBluetooth(false)
+            main.post { toast("Bluetooth del TV apagado: conecta tus audífonos al teléfono. Se reactiva en 25 s.") }
+            main.postDelayed({
+                runAdb(quiet = true) { t -> t.setBluetooth(true) }
+            }, 25_000)
+        }
+    }
+
+    private fun showAdbSetup() {
+        val d = device
+        if (d == null) {
+            showDevicePicker(); return
+        }
+        ui.sheet("Configurar modo avanzado", "Se hace una sola vez. Ten el TV encendido.") { box, sheet ->
+            val steps = listOf(
+                "En el TV: Ajustes → Sistema → Acerca de. Toca 7 veces \"Compilación del SO de Android TV\" hasta que diga que eres desarrollador.",
+                "Ve a Ajustes → Sistema → Opciones para desarrolladores y activa \"Depuración inalámbrica\". Si pregunta, permite siempre en esta red.",
+                "Entra en \"Depuración inalámbrica\" → \"Vincular dispositivo con código de vinculación\". Deja esa pantalla abierta.",
+                "Escribe abajo el código de 6 dígitos que aparece en el TV.",
+            )
+            steps.forEachIndexed { i, t ->
+                val row = ui.horizontal()
+                row.gravity = Gravity.TOP
+                val num = ui.text("${i + 1}", 13f, Palette.on(Palette.ACCENT), true)
+                num.gravity = Gravity.CENTER
+                num.background = ui.oval(Palette.ACCENT)
+                num.layoutParams = LinearLayout.LayoutParams(ui.dp(24), ui.dp(24)).apply { rightMargin = ui.dp(12) }
+                row.addView(num)
+                val tx = ui.text(t, 14f, Palette.TEXT)
+                tx.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                row.addView(tx)
+                row.setPadding(0, 0, 0, ui.dp(12))
+                box.addView(ui.matchWidth(row))
+            }
+            val code = ui.input("Código de 6 dígitos")
+            code.inputType = InputType.TYPE_CLASS_NUMBER
+            code.textSize = 22f
+            code.gravity = Gravity.CENTER
+            code.letterSpacing = 0.3f
+            box.addView(code)
+            box.addView(ui.space(8))
+            val port = ui.input("Puerto (opcional: los números después de \":\" en el TV)")
+            port.inputType = InputType.TYPE_CLASS_NUMBER
+            port.textSize = 13f
+            box.addView(port)
+            box.addView(ui.space(12))
+            var busy = false
+            lateinit var go: LinearLayout
+            go = ui.button("Emparejar", Palette.ACCENT, heightDp = 54) {
+                if (busy) return@button
+                val c = code.text.toString().trim()
+                if (c.length != 6) {
+                    code.error = "Son 6 dígitos"
+                    return@button
+                }
+                busy = true
+                val label = go.getChildAt(go.childCount - 1) as TextView
+                label.text = "Emparejando…"
+                val manualPort = port.text.toString().trim().toIntOrNull()
+                adbExec.execute {
+                    try {
+                        val p = manualPort ?: adb.findPort("adb-tls-pairing", d.host, 6000)
+                            ?: throw IllegalStateException("No encontré la pantalla de vinculación. Escribe el puerto que muestra el TV.")
+                        adb.pair(d.host, p, c)
+                        storage.setAdbPaired(d.host, true)
+                        adb.disconnect()
+                        val cp = adb.connect(d.host, 0)
+                        storage.setAdbPort(d.host, cp)
+                        main.post {
+                            sheet.dismiss()
+                            toast("¡Modo avanzado listo!")
+                            showTools()
+                        }
+                    } catch (e: Exception) {
+                        main.post {
+                            busy = false
+                            label.text = "Reintentar"
+                            if (storage.adbPaired(d.host)) {
+                                sheet.dismiss()
+                                toast("Emparejado, pero no pude conectar todavía: ${e.message}")
+                            } else {
+                                toast("No se pudo emparejar: ${e.message}")
+                            }
+                        }
+                    }
+                }
+            }
+            box.addView(ui.matchWidth(go))
+            code.requestFocus()
+        }.window?.setSoftInputMode(
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        )
+    }
+
+    private fun showScreen() {
+        var live = true
+        var shown = 0
+        lateinit var image: ImageView
+        lateinit var status: TextView
+        val dlg = ui.sheet("Pantalla del TV", "Se actualiza sola. Las apps con protección (Netflix, etc.) se ven en negro.") { box, _ ->
+            image = ImageView(this)
+            image.adjustViewBounds = true
+            image.scaleType = ImageView.ScaleType.FIT_CENTER
+            image.background = ui.rounded(Color.BLACK, 14)
+            image.clipToOutline = true
+            image.minimumHeight = ui.dp(180)
+            box.addView(ui.matchWidth(image))
+            status = ui.text("Conectando…", 12f, Palette.MUTED)
+            status.setPadding(ui.dp(2), ui.dp(8), 0, ui.dp(12))
+            box.addView(status)
+            box.addView(ui.grid(listOf(
+                ui.iconButton(R.drawable.ic_back, 48) { key(KeyCodes.BACK) },
+                ui.iconButton(R.drawable.ic_chevron, 48, rotation = 270f, repeat = true) { key(KeyCodes.DPAD_LEFT) },
+                ui.iconButton(R.drawable.ic_chevron, 48, rotation = 0f, repeat = true) { key(KeyCodes.DPAD_UP) },
+                ui.button("OK", Palette.ACCENT, heightDp = 48) { key(KeyCodes.DPAD_CENTER) }
+                    .also { it.layoutParams = LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)) },
+                ui.iconButton(R.drawable.ic_chevron, 48, rotation = 180f, repeat = true) { key(KeyCodes.DPAD_DOWN) },
+                ui.iconButton(R.drawable.ic_chevron, 48, rotation = 90f, repeat = true) { key(KeyCodes.DPAD_RIGHT) },
+                ui.iconButton(R.drawable.ic_home, 48) { key(KeyCodes.HOME) },
+            ), 7, 2, center = true))
+        }
+        dlg.setOnDismissListener { live = false }
+
+        fun loop() {
+            runAdb(quiet = true, onFail = { live = false; status.text = "No pude conectar con el TV" }) { tv ->
+                val bmp = tv.screenshot()
+                main.post {
+                    if (!live) return@post
+                    if (bmp != null) {
+                        image.setImageBitmap(bmp)
+                        shown++
+                        status.text = "En vivo · ${shown} capturas"
+                    } else {
+                        status.text = "El TV no envió imagen"
+                    }
+                    main.postDelayed({ if (live) loop() }, 300)
+                }
+            }
+        }
+        loop()
     }
 
     // ---- route recording (for apps that cannot be opened by link)
