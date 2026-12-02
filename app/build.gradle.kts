@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// On GitHub, every build gets the run number as its version, matching the release tag build-N.
+val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 3
+
 android {
     namespace = "com.miller.controltv"
     compileSdk = 34
@@ -11,8 +14,8 @@ android {
         applicationId = "com.miller.controltv"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = buildNumber
+        versionName = "3.$buildNumber"
     }
 
     signingConfigs {
@@ -54,6 +57,7 @@ android {
 }
 
 dependencies {
+    implementation("androidx.core:core:1.13.1")
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
 }

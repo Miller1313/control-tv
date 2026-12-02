@@ -48,6 +48,7 @@ class MainActivity : Activity(), RemoteClient.Listener {
     private lateinit var ui: Ui
     private lateinit var storage: Storage
     private lateinit var tls: Tls
+    private lateinit var updater: Updater
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
 
@@ -116,6 +117,7 @@ class MainActivity : Activity(), RemoteClient.Listener {
         }
         applyWindowColors()
         tls = Tls(this)
+        updater = Updater(this)
         buttons = storage.loadButtons()
         apps = storage.loadApps()
         setContentView(buildLayout())
@@ -125,6 +127,74 @@ class MainActivity : Activity(), RemoteClient.Listener {
 
         val last = storage.lastDevice
         if (last != null) connectTo(last) else main.postDelayed({ showDevicePicker() }, 300)
+        main.postDelayed({ checkUpdates(silent = true) }, 2500)
+    }
+
+    // ================================================================ updates
+
+    private fun checkUpdates(silent: Boolean) {
+        if (!silent) toast("Buscando actualizaciones…")
+        Thread({
+            val result = try {
+                Result.success(updater.check())
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val info = result.getOrNull()
+                when {
+                    info != null -> showUpdate(info)
+                    silent -> {}
+                    result.isFailure -> toast("No pude revisar actualizaciones. Revisa tu internet.")
+                    else -> toast("Ya tienes la última versión (${updater.currentBuild})")
+                }
+            }
+        }, "update-check").start()
+    }
+
+    private fun showUpdate(info: UpdateInfo) {
+        ui.sheet("Nueva versión disponible", "Versión ${info.build} · tienes la ${updater.currentBuild}") { box, d ->
+            if (info.notes.isNotBlank()) {
+                val notes = ui.text(info.notes, 14f, Palette.TEXT)
+                notes.background = ui.rounded(Palette.SURFACE2, 16)
+                notes.setPadding(ui.dp(14), ui.dp(12), ui.dp(14), ui.dp(12))
+                box.addView(ui.matchWidth(notes))
+                box.addView(ui.space(16))
+            }
+            var busy = false
+            lateinit var go: LinearLayout
+            go = ui.button("Actualizar ahora", Palette.ACCENT, heightDp = 54) {
+                if (busy) return@button
+                if (!updater.canInstall()) {
+                    toast("Permite instalar apps desde Control TV y vuelve a tocar Actualizar")
+                    updater.openInstallPermission()
+                    return@button
+                }
+                busy = true
+                val label = go.getChildAt(go.childCount - 1) as TextView
+                label.text = "Descargando… 0%"
+                Thread({
+                    try {
+                        val file = updater.download(info) { p -> main.post { label.text = "Descargando… $p%" } }
+                        main.post {
+                            label.text = "Instalando…"
+                            d.dismiss()
+                            updater.install(file)
+                        }
+                    } catch (e: Exception) {
+                        main.post {
+                            busy = false
+                            label.text = "Reintentar"
+                            toast("No se pudo descargar: ${e.message}")
+                        }
+                    }
+                }, "update-download").start()
+            }
+            box.addView(ui.matchWidth(go))
+            box.addView(ui.space(8))
+            box.addView(ui.matchWidth(ui.button("Más tarde", Palette.SURFACE2) { d.dismiss() }))
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -1453,6 +1523,12 @@ class MainActivity : Activity(), RemoteClient.Listener {
             box.addView(toggleRow({
                 "Abrir teclado cuando el TV lo pida: " + if (storage.autoKeyboard) "Sí" else "No"
             }, R.drawable.ic_keyboard) { storage.autoKeyboard = !storage.autoKeyboard })
+            box.addView(ui.space(10))
+            box.addView(ui.matchWidth(ui.button(
+                "Buscar actualizaciones · versión ${updater.currentBuild}", Palette.SURFACE2, iconRes = R.drawable.ic_bolt
+            ) {
+                d.dismiss(); checkUpdates(silent = false)
+            }))
             box.addView(ui.space(10))
             box.addView(ui.matchWidth(ui.button("Cambiar de televisor", Palette.SURFACE2, iconRes = R.drawable.ic_tv) {
                 d.dismiss(); showDevicePicker()

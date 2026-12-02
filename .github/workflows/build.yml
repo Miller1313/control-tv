@@ -35,10 +35,14 @@ jobs:
           name: ControlTV
           path: ControlTV.apk
 
+      - name: Notas de la versión
+        run: git log -1 --pretty=%s > notas.txt
+
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Control TV (versión ${{ github.run_number }})
-          body: Descarga ControlTV.apk e instálalo en tu teléfono.
+          body_path: notas.txt
+          make_latest: true
           files: ControlTV.apk
