@@ -50,6 +50,10 @@ class MainActivity : Activity(), RemoteClient.Listener {
     private lateinit var tls: Tls
     private lateinit var updater: Updater
     private val adb by lazy { TvAdb(applicationContext) }
+    private val license by lazy { LicenseClient(applicationContext) }
+    private var started = false
+    private var lastLicenseCheck = 0L
+    private var gatePoll: Runnable? = null
     private val adbExec = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -120,6 +124,21 @@ class MainActivity : Activity(), RemoteClient.Listener {
         applyWindowColors()
         tls = Tls(this)
         updater = Updater(this)
+        main.postDelayed({ checkUpdates(silent = true) }, 2500)
+
+        if (!LicenseConfig.enabled) {
+            if (license.signatureOk()) startApp() else showGate(LicenseState.Tampered)
+        } else {
+            showChecking()
+            verifyLicense()
+        }
+    }
+
+    /** Builds the real control once the licence is valid. */
+    private fun startApp() {
+        if (started) return
+        started = true
+        gatePoll?.let { main.removeCallbacks(it) }
         buttons = storage.loadButtons()
         apps = storage.loadApps()
         setContentView(buildLayout())
@@ -129,7 +148,169 @@ class MainActivity : Activity(), RemoteClient.Listener {
 
         val last = storage.lastDevice
         if (last != null) connectTo(last) else main.postDelayed({ showDevicePicker() }, 300)
-        main.postDelayed({ checkUpdates(silent = true) }, 2500)
+    }
+
+    // ================================================================ licence gate
+
+    private fun verifyLicense() {
+        Thread({
+            val state = license.check()
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                lastLicenseCheck = System.currentTimeMillis()
+                if (state is LicenseState.Ok) startApp() else showGate(state)
+            }
+        }, "license").start()
+    }
+
+    private fun gateBox(): LinearLayout {
+        val box = ui.vertical()
+        box.gravity = Gravity.CENTER_HORIZONTAL
+        box.setPadding(ui.dp(28), ui.dp(56), ui.dp(28), ui.dp(28))
+        val logo = FrameLayout(this)
+        logo.background = ui.gradient(Palette.ACCENT, Palette.ACCENT2, 28)
+        logo.layoutParams = LinearLayout.LayoutParams(ui.dp(76), ui.dp(76))
+        logo.addView(ui.icon(R.drawable.ic_remote, Palette.on(Palette.ACCENT), 38))
+        box.addView(logo)
+        box.addView(ui.space(16))
+        box.addView(ui.text("Control TV", 24f, Palette.TEXT, true))
+        box.addView(ui.space(28))
+        return box
+    }
+
+    private fun setGate(box: LinearLayout) {
+        val scroll = ScrollView(this)
+        scroll.isFillViewport = true
+        scroll.setBackgroundColor(Palette.BG)
+        scroll.addView(box)
+        setContentView(scroll)
+    }
+
+    private fun showChecking() {
+        val box = gateBox()
+        box.addView(ui.text("Verificando licencia…", 15f, Palette.MUTED))
+        setGate(box)
+    }
+
+    private fun fmtDate(ms: Long): String =
+        java.text.SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(java.util.Date(ms))
+
+    private fun showGate(state: LicenseState) {
+        gatePoll?.let { main.removeCallbacks(it) }
+        val box = gateBox()
+        fun title(t: String) {
+            val v = ui.text(t, 20f, Palette.TEXT, true)
+            v.gravity = Gravity.CENTER
+            box.addView(v)
+        }
+        fun body(t: String) {
+            val v = ui.text(t, 14f, Palette.MUTED)
+            v.gravity = Gravity.CENTER
+            v.setPadding(0, ui.dp(8), 0, ui.dp(22))
+            box.addView(v)
+        }
+        val code = license.code
+
+        when (state) {
+            is LicenseState.NoCode, is LicenseState.Invalid -> {
+                title("Activa tu licencia")
+                body(
+                    if (state is LicenseState.Invalid) "Ese código no es válido. Revísalo o pide uno nuevo."
+                    else "Escribe el código de licencia que te dieron al comprar."
+                )
+                val field = ui.input("XXXX-XXXX-XXXX")
+                field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                field.gravity = Gravity.CENTER
+                field.textSize = 20f
+                field.letterSpacing = 0.12f
+                if (state is LicenseState.Invalid && code != null) field.setText(code)
+                box.addView(ui.matchWidth(field))
+                box.addView(ui.space(14))
+                box.addView(ui.matchWidth(ui.button("Activar", Palette.ACCENT, heightDp = 54) {
+                    val c = license.normalise(field.text.toString())
+                    if (c.length < 9) {
+                        field.error = "Código incompleto"
+                        return@button
+                    }
+                    license.code = c
+                    showChecking()
+                    verifyLicense()
+                }))
+            }
+            is LicenseState.Pending -> {
+                title("Esperando aprobación")
+                body("Tu solicitud ya fue enviada. Cuando sea aprobada, la app se abrirá sola.\n\nCódigo: $code\nTeléfono: ${android.os.Build.MODEL}")
+                box.addView(ui.matchWidth(ui.button("Revisar ahora", Palette.ACCENT, heightDp = 52) {
+                    showChecking(); verifyLicense()
+                }))
+                val r = Runnable { if (!started) verifyLicense() }
+                gatePoll = r
+                main.postDelayed(r, 15_000)
+            }
+            is LicenseState.DeviceBlocked -> {
+                title("Teléfono no autorizado")
+                body("Este teléfono no tiene permiso para usar la licencia $code. Si cambiaste de teléfono, pide que lo autoricen.")
+            }
+            is LicenseState.LicenseBlocked -> {
+                title("Licencia suspendida")
+                body("La licencia $code está suspendida. Comunícate para reactivarla.")
+            }
+            is LicenseState.Expired -> {
+                title("Tu licencia venció")
+                body("La licencia $code venció el ${fmtDate(state.expiredAt)}. Renuévala para seguir usando el control.")
+                box.addView(ui.matchWidth(ui.button("Ya renové, revisar", Palette.ACCENT, heightDp = 52) {
+                    showChecking(); verifyLicense()
+                }))
+            }
+            is LicenseState.Tampered -> {
+                title("Copia no autorizada")
+                body("Esta copia de la app fue modificada. Descarga la versión oficial para usarla.")
+            }
+            is LicenseState.Offline -> {
+                title("Sin conexión")
+                body(state.message)
+                box.addView(ui.matchWidth(ui.button("Reintentar", Palette.ACCENT, heightDp = 52) {
+                    showChecking(); verifyLicense()
+                }))
+            }
+            is LicenseState.Ok -> {
+                startApp(); return
+            }
+        }
+
+        // Support contact (set by the admin in the panel)
+        val supportHolder = ui.vertical()
+        box.addView(ui.matchWidth(supportHolder))
+        if (state !is LicenseState.Tampered) {
+            Thread({
+                val info = license.support()
+                main.post {
+                    if (started || info == null || info.whatsapp.isBlank()) return@post
+                    supportHolder.addView(ui.space(10))
+                    supportHolder.addView(ui.matchWidth(ui.button("Escribir por WhatsApp", 0xFF25D366.toInt(), heightDp = 52) {
+                        val msg = (if (info.message.isNotBlank()) info.message + "\n" else "") +
+                            "Código: ${code ?: "-"} · Teléfono: ${android.os.Build.MODEL}"
+                        val phone = info.whatsapp.filter { it.isDigit() }
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://wa.me/$phone?text=" + URLEncoder.encode(msg, "UTF-8"))))
+                        } catch (_: ActivityNotFoundException) {
+                            toast("No se pudo abrir WhatsApp")
+                        }
+                    }))
+                }
+            }, "support").start()
+        }
+
+        if (code != null && state !is LicenseState.NoCode && state !is LicenseState.Invalid) {
+            box.addView(ui.space(10))
+            box.addView(ui.matchWidth(ui.button("Usar otro código", Palette.SURFACE2) {
+                license.forget()
+                showGate(LicenseState.NoCode)
+            }))
+        }
+        setGate(box)
     }
 
     // ================================================================ updates
@@ -224,8 +405,17 @@ class MainActivity : Activity(), RemoteClient.Listener {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (!started) return
         val d = device
         if (d != null && client == null) connectTo(d)
+        // Re-check the licence now and then (expired / blocked while in use)
+        if (LicenseConfig.enabled && System.currentTimeMillis() - lastLicenseCheck > 6 * 3600_000L) {
+            lastLicenseCheck = System.currentTimeMillis()
+            Thread({
+                val state = license.check()
+                if (state !is LicenseState.Ok && state !is LicenseState.Offline) main.post { recreate() }
+            }, "license").start()
+        }
     }
 
     override fun onPause() {
@@ -1771,6 +1961,15 @@ class MainActivity : Activity(), RemoteClient.Listener {
                 "Abrir teclado cuando el TV lo pida: " + if (storage.autoKeyboard) "Sí" else "No"
             }, R.drawable.ic_keyboard) { storage.autoKeyboard = !storage.autoKeyboard })
             box.addView(ui.space(10))
+            if (LicenseConfig.enabled && license.code != null) {
+                val exp = license.lastExpiresAt
+                val lic = ui.text(
+                    "Licencia ${license.code} · " + if (exp == 0L) "de por vida" else "vence el ${fmtDate(exp)}",
+                    13f, Palette.MUTED
+                )
+                lic.setPadding(ui.dp(2), 0, 0, ui.dp(10))
+                box.addView(lic)
+            }
             box.addView(ui.matchWidth(ui.button(
                 "Buscar actualizaciones · versión ${updater.currentBuild}", Palette.SURFACE2, iconRes = R.drawable.ic_bolt
             ) {

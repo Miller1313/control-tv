@@ -1,0 +1,658 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panel Control TV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B0D12; --surface:#14171F; --surface2:#1C2029; --surface3:#262B36; --stroke:#2A2F3A;
+    --text:#F2F4F8; --muted:#8B93A5; --accent:#7C8CFF; --accent2:#B07CFF;
+    --green:#2FBF71; --yellow:#E9A800; --red:#FF5C67; --wa:#25D366;
+    --r:16px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;font-size:15px;-webkit-font-smoothing:antialiased}
+  button,input,select,textarea{font:inherit;color:inherit}
+  button{cursor:pointer;border:0;background:none}
+  .wrap{max-width:980px;margin:0 auto;padding:16px}
+  .hidden{display:none!important}
+
+  /* login */
+  .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+  .login .card{width:100%;max-width:380px}
+  .logo{width:64px;height:64px;border-radius:22px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;margin-bottom:18px}
+  .logo svg{width:34px;height:34px;fill:#fff}
+  h1{font-size:24px;font-weight:700}
+  h2{font-size:18px;font-weight:600}
+  .muted{color:var(--muted)}
+  .small{font-size:13px}
+
+  .card{background:var(--surface);border:1px solid var(--stroke);border-radius:22px;padding:20px}
+  label{display:block;font-size:12px;color:var(--muted);margin:14px 2px 6px}
+  input,select,textarea{width:100%;background:var(--surface2);border:1px solid var(--stroke);border-radius:14px;padding:13px 14px;outline:none}
+  input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:70px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border-radius:14px;background:var(--surface2);font-weight:600;transition:filter .15s,transform .05s;white-space:nowrap}
+  .btn:hover{filter:brightness(1.15)} .btn:active{transform:scale(.98)}
+  .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff}
+  .btn.green{background:var(--green);color:#fff}
+  .btn.red{background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)}
+  .btn.wa{background:var(--wa);color:#fff}
+  .btn.sm{min-height:36px;padding:0 12px;font-size:13px;border-radius:11px}
+  .btn.block{width:100%}
+  .btn[disabled]{opacity:.5;pointer-events:none}
+  .error{color:var(--red);font-size:13px;margin-top:10px;min-height:18px}
+
+  /* top bar */
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+  .top .logo{width:44px;height:44px;border-radius:15px;margin:0}
+  .top .logo svg{width:24px;height:24px}
+  .top .grow{flex:1;min-width:0}
+  .icon-btn{width:44px;height:44px;border-radius:14px;background:var(--surface2);display:grid;place-items:center}
+  .icon-btn svg{width:20px;height:20px;fill:var(--text)}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+  .stat{background:var(--surface);border:1px solid var(--stroke);border-radius:18px;padding:14px;cursor:pointer}
+  .stat b{display:block;font-size:24px;font-weight:700}
+  .stat span{font-size:12px;color:var(--muted)}
+  .stat.on{border-color:var(--accent)}
+  @media (max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}}
+
+  .toolbar{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .toolbar input{flex:1;min-width:180px}
+
+  /* licence list */
+  .lic{background:var(--surface);border:1px solid var(--stroke);border-radius:20px;margin-bottom:10px;overflow:hidden}
+  .lic-head{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer}
+  .avatar{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;font-weight:700;flex:none;color:#fff}
+  .lic-main{flex:1;min-width:0}
+  .lic-main .name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lic-main .meta{font-size:12px;color:var(--muted);margin-top:3px;display:flex;gap:8px;flex-wrap:wrap}
+  .code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}
+  .badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:4px 9px;border-radius:99px;background:var(--surface3);color:var(--muted);white-space:nowrap}
+  .badge.green{background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
+  .badge.yellow{background:color-mix(in srgb,var(--yellow) 20%,transparent);color:var(--yellow)}
+  .badge.red{background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)}
+  .badge.accent{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}
+  .lic-body{border-top:1px solid var(--stroke);padding:16px;display:none}
+  .lic.open .lic-body{display:block}
+  .section-title{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin:16px 0 8px}
+  .section-title:first-child{margin-top:0}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .dev{display:flex;align-items:center;gap:12px;padding:12px;background:var(--surface2);border-radius:14px;margin-bottom:8px;flex-wrap:wrap}
+  .dev .grow{flex:1;min-width:160px}
+  .dev .t{font-weight:600}
+  .stepper{display:inline-flex;align-items:center;background:var(--surface2);border-radius:12px}
+  .stepper button{width:36px;height:36px;font-size:18px;font-weight:700}
+  .stepper b{min-width:28px;text-align:center}
+  .empty{text-align:center;padding:40px 16px;color:var(--muted)}
+
+  /* modal */
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;z-index:20;padding:0}
+  .modal{background:var(--surface);border:1px solid var(--stroke);border-radius:26px 26px 0 0;width:100%;max-width:520px;max-height:92vh;overflow:auto;padding:22px 20px 28px;animation:up .2s ease}
+  @media (min-width:640px){.overlay{align-items:center;padding:16px}.modal{border-radius:26px}}
+  @keyframes up{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+  .seg{display:flex;background:var(--surface2);border-radius:14px;padding:4px;gap:4px}
+  .seg button{flex:1;min-height:40px;border-radius:11px;font-weight:600;color:var(--muted)}
+  .seg button.on{background:var(--surface3);color:var(--text)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .chip{padding:9px 14px;border-radius:99px;background:var(--surface2);font-weight:600;font-size:13px}
+  .chip.on{background:var(--accent);color:#fff}
+  .bigcode{font-family:ui-monospace,Menlo,monospace;font-size:26px;font-weight:700;letter-spacing:.08em;text-align:center;background:var(--surface2);border-radius:16px;padding:18px;margin:14px 0}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--surface3);padding:12px 18px;border-radius:14px;font-weight:500;z-index:40;box-shadow:0 8px 30px rgba(0,0,0,.4);max-width:90vw}
+</style>
+</head>
+<body>
+
+<!-- ===================== LOGIN ===================== -->
+<div id="login" class="login hidden">
+  <div class="card">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M15 9H9c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V10c0-.55-.45-1-1-1zm-3 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM7.05 6.05l1.41 1.41C9.37 6.56 10.62 6 12 6s2.63.56 3.54 1.46l1.41-1.41C15.68 4.78 13.93 4 12 4s-3.68.78-4.95 2.05zM12 0C8.96 0 6.21 1.23 4.22 3.22l1.41 1.41C7.26 3.01 9.51 2 12 2s4.74 1.01 6.36 2.64l1.41-1.41C17.79 1.23 15.04 0 12 0z"/></svg></div>
+    <h1>Panel Control TV</h1>
+    <p class="muted small" style="margin-top:6px">Entra con tu cuenta de administrador.</p>
+    <label>Correo</label>
+    <input id="email" type="email" autocomplete="username">
+    <label>Contraseña</label>
+    <input id="password" type="password" autocomplete="current-password">
+    <div class="error" id="loginError"></div>
+    <button class="btn primary block" id="loginBtn" style="margin-top:6px">Entrar</button>
+  </div>
+</div>
+
+<!-- ===================== APP ===================== -->
+<div id="app" class="wrap hidden">
+  <div class="top">
+    <div class="logo"><svg viewBox="0 0 24 24"><path d="M15 9H9c-.55 0-1 .45-1 1v12c0 .55.45 1 1 1h6c.55 0 1-.45 1-1V10c0-.55-.45-1-1-1zm-3 6c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/></svg></div>
+    <div class="grow">
+      <h2>Licencias</h2>
+      <div class="muted small" id="who"></div>
+    </div>
+    <button class="icon-btn" id="refreshBtn" title="Actualizar"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
+    <button class="icon-btn" id="settingsBtn" title="Ajustes"><svg viewBox="0 0 24 24"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg></button>
+    <button class="icon-btn" id="logoutBtn" title="Salir"><svg viewBox="0 0 24 24"><path d="M10.09 15.59 11.5 17l5-5-5-5-1.41 1.41L12.67 11H3v2h9.67l-2.58 2.59zM19 3H5a2 2 0 0 0-2 2v4h2V5h14v14H5v-4H3v4a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg></button>
+  </div>
+
+  <div class="stats" id="stats"></div>
+
+  <div class="toolbar">
+    <input id="search" placeholder="Buscar por cliente, código o teléfono…">
+    <button class="btn primary" id="newBtn">+ Nueva licencia</button>
+  </div>
+
+  <div id="list"></div>
+</div>
+
+<div id="modalRoot"></div>
+
+<script>
+/* ================== CONFIGURACIÓN ==================
+   Rellena con los datos de tu proyecto de Firebase
+   (Configuración del proyecto → General → Tus apps → app web). */
+const API_KEY = "AIzaSyD7GDz7729LDYDGkoSmNdhL2zTtfK2Fswk";
+const PROJECT_ID = "control-tv-adc04";
+const APK_URL = "https://github.com/Miller1313/control-tv/releases/latest/download/ControlTV.apk";
+/* =================================================== */
+
+const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const DAY = 86400000;
+
+let session = null;      // {idToken, refreshToken, exp, email, uid}
+let licenses = [];       // [{code, data, devices:[{uid,data}]}]
+let filter = "all";
+let openCode = null;
+let support = {whatsapp:"", message:""};
+
+function store(k, v){ try{ v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v) }catch(e){} }
+function load(k){ try{ return localStorage.getItem(k) }catch(e){ return null } }
+
+function toast(msg){
+  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2600);
+}
+
+/* ---------------- auth ---------------- */
+async function login(email, password){
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${API_KEY}`, {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({email, password, returnSecureToken:true})
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error?.message || "Error");
+  setSession(j.idToken, j.refreshToken, +j.expiresIn, j.email, j.localId);
+}
+function setSession(idToken, refreshToken, expiresIn, email, uid){
+  session = {idToken, refreshToken, exp: Date.now() + expiresIn*1000, email, uid};
+  store("ctv_refresh", refreshToken); store("ctv_email", email);
+}
+async function token(){
+  if (session && Date.now() < session.exp - 60000) return session.idToken;
+  const refresh = session?.refreshToken || load("ctv_refresh");
+  if (!refresh) throw new Error("NO_SESSION");
+  const r = await fetch(`https://securetoken.googleapis.com/v1/token?key=${API_KEY}`, {
+    method:"POST", headers:{"Content-Type":"application/x-www-form-urlencoded"},
+    body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(refresh)
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error("NO_SESSION");
+  setSession(j.id_token, j.refresh_token, +j.expires_in, load("ctv_email") || "", j.user_id);
+  return session.idToken;
+}
+
+/* ---------------- firestore ---------------- */
+function toValue(v){
+  if (v === null || v === undefined) return {nullValue:null};
+  if (v instanceof Date) return {timestampValue: v.toISOString()};
+  if (typeof v === "boolean") return {booleanValue:v};
+  if (typeof v === "number") return Number.isInteger(v) ? {integerValue:String(v)} : {doubleValue:v};
+  return {stringValue:String(v)};
+}
+function fromValue(v){
+  if (!v) return null;
+  if ("stringValue" in v) return v.stringValue;
+  if ("integerValue" in v) return parseInt(v.integerValue, 10);
+  if ("doubleValue" in v) return v.doubleValue;
+  if ("booleanValue" in v) return v.booleanValue;
+  if ("timestampValue" in v) return new Date(v.timestampValue);
+  return null;
+}
+const toFields = o => Object.fromEntries(Object.entries(o).map(([k,v]) => [k, toValue(v)]));
+const fromFields = f => Object.fromEntries(Object.entries(f || {}).map(([k,v]) => [k, fromValue(v)]));
+
+async function api(path, method="GET", body){
+  const t = await token();
+  const r = await fetch(path.startsWith("http") ? path : BASE + path, {
+    method, headers:{"Authorization":"Bearer " + t, ...(body ? {"Content-Type":"application/json"} : {})},
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (r.status === 404 && method === "GET") return null;
+  const text = await r.text();
+  const j = text ? JSON.parse(text) : {};
+  if (!r.ok) {
+    const msg = j.error?.message || ("Error " + r.status);
+    throw new Error(r.status === 403 ? "Sin permiso. ¿Pusiste tu UID en las reglas de Firestore?" : msg);
+  }
+  return j;
+}
+async function listAll(path){
+  let out = [], pageToken = "";
+  do {
+    const j = await api(`${path}?pageSize=300${pageToken ? "&pageToken=" + pageToken : ""}`);
+    if (!j) break;
+    out = out.concat(j.documents || []);
+    pageToken = j.nextPageToken || "";
+  } while (pageToken);
+  return out;
+}
+const docId = d => d.name.split("/").pop();
+async function patch(path, data){
+  const mask = Object.keys(data).map(k => "updateMask.fieldPaths=" + encodeURIComponent(k)).join("&");
+  return api(`${path}?${mask}`, "PATCH", {fields: toFields(data)});
+}
+
+/* ---------------- data ---------------- */
+async function loadAll(){
+  $("#list").innerHTML = `<div class="empty">Cargando…</div>`;
+  const docs = await listAll("/licenses");
+  licenses = await Promise.all(docs.map(async d => {
+    const code = docId(d);
+    const devs = await listAll(`/licenses/${code}/devices`);
+    return {code, data: fromFields(d.fields), devices: devs.map(x => ({uid: docId(x), data: fromFields(x.fields)}))};
+  }));
+  licenses.sort((a,b) => (b.data.createdAt?.getTime() || 0) - (a.data.createdAt?.getTime() || 0));
+  const s = await api("/settings/public");
+  support = s ? {whatsapp:"", message:"", ...fromFields(s.fields)} : {whatsapp:"", message:""};
+  render();
+}
+
+function genCode(){
+  const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const c = Array.from(bytes, b => A[b % A.length]).join("");
+  return `${c.slice(0,4)}-${c.slice(4,8)}-${c.slice(8,12)}`;
+}
+
+function licInfo(l){
+  const d = l.data, now = Date.now();
+  const approved = l.devices.filter(x => x.data.status === "approved").length;
+  const pending = l.devices.filter(x => x.data.status === "pending").length;
+  const lifetime = d.type === "lifetime";
+  const exp = d.expiresAt ? d.expiresAt.getTime() : 0;
+  const daysLeft = lifetime ? Infinity : Math.ceil((exp - now) / DAY);
+  let state = "active";
+  if (d.status === "blocked") state = "blocked";
+  else if (!lifetime && exp && exp < now) state = "expired";
+  else if (!lifetime && daysLeft <= 7) state = "soon";
+  return {approved, pending, lifetime, exp, daysLeft, state, max: d.maxDevices || 1};
+}
+
+function fmtDate(d){ return d ? d.toLocaleDateString("es-VE", {day:"2-digit", month:"short", year:"numeric"}) : "—" }
+function ago(d){
+  if (!d) return "nunca";
+  const m = Math.round((Date.now() - d.getTime()) / 60000);
+  if (m < 2) return "ahora";
+  if (m < 60) return `hace ${m} min`;
+  const h = Math.round(m/60); if (h < 24) return `hace ${h} h`;
+  return `hace ${Math.round(h/24)} días`;
+}
+const COLORS = ["#7C8CFF","#B07CFF","#12A594","#FF5C67","#F76B15","#3E63DD","#E5A00D","#1DB954"];
+function colorFor(s){ let h = 0; for (const c of s) h = (h*31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; }
+function initials(n){ const p = String(n || "?").trim().split(/\s+/); return ((p[0]?.[0] || "?") + (p[1]?.[0] || "")).toUpperCase(); }
+
+/* ---------------- render ---------------- */
+function render(){
+  const infos = licenses.map(l => [l, licInfo(l)]);
+  const count = f => infos.filter(([l,i]) => f(l,i)).length;
+  const stats = [
+    ["all", "Todas", licenses.length],
+    ["pending", "Solicitudes", infos.reduce((n,[,i]) => n + i.pending, 0)],
+    ["soon", "Vencen pronto", count((l,i) => i.state === "soon")],
+    ["expired", "Vencidas / bloq.", count((l,i) => i.state === "expired" || i.state === "blocked")],
+  ];
+  $("#stats").innerHTML = stats.map(([k,t,n]) =>
+    `<div class="stat ${filter===k?"on":""}" data-filter="${k}"><b>${n}</b><span>${t}</span></div>`).join("");
+  document.querySelectorAll("[data-filter]").forEach(el => el.onclick = () => { filter = el.dataset.filter; render(); });
+
+  const q = $("#search").value.trim().toLowerCase();
+  const shown = infos.filter(([l,i]) => {
+    if (filter === "pending" && i.pending === 0) return false;
+    if (filter === "soon" && i.state !== "soon") return false;
+    if (filter === "expired" && i.state !== "expired" && i.state !== "blocked") return false;
+    if (!q) return true;
+    return [l.code, l.data.client, l.data.phone, l.data.notes].some(x => String(x || "").toLowerCase().includes(q));
+  });
+
+  if (!shown.length) {
+    $("#list").innerHTML = `<div class="empty">${licenses.length ? "Nada que mostrar con este filtro." : "Aún no tienes licencias. Crea la primera con “+ Nueva licencia”."}</div>`;
+    return;
+  }
+  $("#list").innerHTML = shown.map(([l,i]) => licHtml(l,i)).join("");
+  bindLicenses();
+}
+
+function stateBadge(i){
+  if (i.state === "blocked") return `<span class="badge red">Bloqueada</span>`;
+  if (i.state === "expired") return `<span class="badge red">Vencida</span>`;
+  if (i.lifetime) return `<span class="badge accent">De por vida</span>`;
+  if (i.state === "soon") return `<span class="badge yellow">Vence en ${i.daysLeft} d</span>`;
+  return `<span class="badge green">${i.daysLeft} días</span>`;
+}
+
+function licHtml(l, i){
+  const d = l.data;
+  const hwCount = {};
+  l.devices.forEach(x => { if (x.data.hw) hwCount[x.data.hw] = (hwCount[x.data.hw] || 0) + 1; });
+  const devs = l.devices.length ? l.devices
+    .sort((a,b) => ({pending:0,approved:1,blocked:2}[a.data.status] ?? 3) - ({pending:0,approved:1,blocked:2}[b.data.status] ?? 3))
+    .map(x => {
+      const s = x.data.status;
+      const badge = s === "approved" ? `<span class="badge green">Aprobado</span>` : s === "blocked" ? `<span class="badge red">Bloqueado</span>` : `<span class="badge yellow">Pendiente</span>`;
+      const dup = x.data.hw && hwCount[x.data.hw] > 1 ? `<span class="badge accent">Mismo teléfono que otro registro</span>` : "";
+      return `<div class="dev">
+        <div class="grow">
+          <div class="t">${esc(x.data.brand)} ${esc(x.data.model)} ${badge} ${dup}</div>
+          <div class="muted small">Android ${esc(x.data.android)} · app ${esc(x.data.appVersion)} · visto ${ago(x.data.lastSeen)} · registrado ${fmtDate(x.data.createdAt)}</div>
+        </div>
+        <div class="row">
+          ${s !== "approved" ? `<button class="btn sm green" data-act="approve" data-dev="${x.uid}">Aprobar</button>` : ""}
+          ${dup && s === "pending" ? `<button class="btn sm" data-act="replace" data-dev="${x.uid}">Reemplazar el anterior</button>` : ""}
+          ${s !== "blocked" ? `<button class="btn sm" data-act="blockdev" data-dev="${x.uid}">Bloquear</button>` : ""}
+          <button class="btn sm red" data-act="deldev" data-dev="${x.uid}">Quitar</button>
+        </div>
+      </div>`;
+    }).join("") : `<div class="muted small">Ningún teléfono ha usado este código todavía.</div>`;
+
+  return `<div class="lic ${openCode === l.code ? "open" : ""}" data-code="${l.code}">
+    <div class="lic-head" data-toggle>
+      <div class="avatar" style="background:${colorFor(d.client || l.code)}">${esc(initials(d.client || "?"))}</div>
+      <div class="lic-main">
+        <div class="name">${esc(d.client || "Sin nombre")}</div>
+        <div class="meta"><span class="code">${l.code}</span><span>${i.approved}/${i.max} teléfonos</span>${d.phone ? `<span>${esc(d.phone)}</span>` : ""}</div>
+      </div>
+      ${i.pending ? `<span class="badge yellow">${i.pending} pendiente${i.pending>1?"s":""}</span>` : ""}
+      ${stateBadge(i)}
+    </div>
+    <div class="lic-body">
+      <div class="section-title">Teléfonos</div>
+      ${devs}
+
+      <div class="section-title">Vigencia</div>
+      <div class="muted small" style="margin-bottom:8px">${i.lifetime ? "Licencia de por vida." : `Vence el ${fmtDate(d.expiresAt)}.`}</div>
+      <div class="row">
+        <button class="btn sm" data-act="extend" data-days="30">+1 mes</button>
+        <button class="btn sm" data-act="extend" data-days="90">+3 meses</button>
+        <button class="btn sm" data-act="extend" data-days="180">+6 meses</button>
+        <button class="btn sm" data-act="extend" data-days="365">+1 año</button>
+        <button class="btn sm" data-act="setdate">Elegir fecha</button>
+        <button class="btn sm" data-act="lifetime">${i.lifetime ? "Pasar a por tiempo" : "Hacer de por vida"}</button>
+      </div>
+
+      <div class="section-title">Límite de teléfonos</div>
+      <div class="stepper">
+        <button data-act="max" data-delta="-1">−</button><b>${i.max}</b><button data-act="max" data-delta="1">+</button>
+      </div>
+
+      <div class="section-title">Cliente</div>
+      <div class="row">
+        <button class="btn sm" data-act="edit">Editar datos</button>
+        <button class="btn sm" data-act="copy">Copiar código</button>
+        <button class="btn sm wa" data-act="send">Enviar por WhatsApp</button>
+      </div>
+      ${d.notes ? `<div class="muted small" style="margin-top:10px">📝 ${esc(d.notes)}</div>` : ""}
+
+      <div class="section-title">Licencia</div>
+      <div class="row">
+        <button class="btn sm ${d.status === "blocked" ? "green" : ""}" data-act="toggle">${d.status === "blocked" ? "Reactivar licencia" : "Suspender licencia"}</button>
+        <button class="btn sm red" data-act="delete">Eliminar licencia</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function bindLicenses(){
+  document.querySelectorAll(".lic").forEach(el => {
+    const code = el.dataset.code;
+    el.querySelector("[data-toggle]").onclick = () => { openCode = openCode === code ? null : code; render(); };
+    el.querySelectorAll("[data-act]").forEach(b => b.onclick = e => { e.stopPropagation(); action(code, b.dataset); });
+  });
+}
+
+/* ---------------- actions ---------------- */
+async function action(code, ds){
+  const l = licenses.find(x => x.code === code); if (!l) return;
+  const i = licInfo(l);
+  const path = `/licenses/${code}`;
+  try {
+    switch (ds.act) {
+      case "approve": {
+        if (i.approved >= i.max && !confirm(`Esta licencia permite ${i.max} teléfono(s) y ya tiene ${i.approved} aprobado(s). ¿Aprobar de todas formas?`)) return;
+        await patch(`${path}/devices/${ds.dev}`, {status:"approved"}); toast("Teléfono aprobado"); break;
+      }
+      case "replace": {
+        const dev = l.devices.find(x => x.uid === ds.dev);
+        const olds = l.devices.filter(x => x.uid !== ds.dev && x.data.hw && x.data.hw === dev.data.hw);
+        for (const o of olds) await api(`${path}/devices/${o.uid}`, "DELETE");
+        await patch(`${path}/devices/${ds.dev}`, {status:"approved"}); toast("Registro anterior reemplazado"); break;
+      }
+      case "blockdev": await patch(`${path}/devices/${ds.dev}`, {status:"blocked"}); toast("Teléfono bloqueado"); break;
+      case "deldev":
+        if (!confirm("¿Quitar este teléfono? Si vuelve a abrir la app, quedará pendiente de nuevo.")) return;
+        await api(`${path}/devices/${ds.dev}`, "DELETE"); toast("Teléfono quitado"); break;
+      case "extend": {
+        const from = Math.max(Date.now(), i.exp || 0);
+        await patch(path, {type:"time", expiresAt: new Date(from + (+ds.days) * DAY)});
+        toast(`Extendida ${ds.days} días`); break;
+      }
+      case "setdate": return dateModal(l);
+      case "lifetime":
+        if (i.lifetime) await patch(path, {type:"time", expiresAt: new Date(Date.now() + 30*DAY)});
+        else await patch(path, {type:"lifetime", expiresAt: null});
+        toast("Vigencia actualizada"); break;
+      case "max": {
+        const n = Math.max(1, i.max + (+ds.delta));
+        await patch(path, {maxDevices:n}); break;
+      }
+      case "toggle":
+        await patch(path, {status: l.data.status === "blocked" ? "active" : "blocked"});
+        toast(l.data.status === "blocked" ? "Licencia reactivada" : "Licencia suspendida"); break;
+      case "delete":
+        if (!confirm(`¿Eliminar la licencia ${code}? Los teléfonos que la usan dejarán de funcionar.`)) return;
+        for (const dv of l.devices) await api(`${path}/devices/${dv.uid}`, "DELETE");
+        await api(path, "DELETE"); openCode = null; toast("Licencia eliminada"); break;
+      case "copy": copy(code); return;
+      case "send": sendWhatsApp(l); return;
+      case "edit": return licenseModal(l);
+    }
+    await loadAll();
+  } catch (e) { toast(e.message) }
+}
+
+function copy(t){
+  (navigator.clipboard?.writeText(t) || Promise.reject()).then(() => toast("Copiado"), () => prompt("Copia el código:", t));
+}
+
+function shareText(l){
+  const i = licInfo(l);
+  return `¡Hola${l.data.client ? " " + l.data.client : ""}! Tu licencia de Control TV:\n\n` +
+    `🔑 Código: ${l.code}\n📱 Teléfonos: ${i.max}\n⏳ ${i.lifetime ? "De por vida" : "Válida hasta el " + fmtDate(l.data.expiresAt)}\n\n` +
+    `Descarga la app aquí:\n${APK_URL}\n\nÁbrela, escribe el código y espera la aprobación.`;
+}
+function sendWhatsApp(l){
+  const phone = String(l.data.phone || "").replace(/\D/g, "");
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(shareText(l))}`, "_blank");
+}
+
+/* ---------------- modals ---------------- */
+function modal(html, onMount){
+  const root = $("#modalRoot");
+  root.innerHTML = `<div class="overlay"><div class="modal">${html}</div></div>`;
+  const ov = root.firstElementChild;
+  ov.onclick = e => { if (e.target === ov) close(); };
+  function close(){ root.innerHTML = ""; }
+  onMount(ov.querySelector(".modal"), close);
+}
+
+function licenseModal(l){
+  const editing = !!l;
+  const d = l?.data || {};
+  let type = d.type || "time", months = 1, max = d.maxDevices || 1;
+  modal(`
+    <h2>${editing ? "Editar cliente" : "Nueva licencia"}</h2>
+    <label>Nombre del cliente</label><input id="m_client" value="${esc(d.client)}" placeholder="Ej. José Pérez">
+    <label>WhatsApp del cliente (con código de país)</label><input id="m_phone" value="${esc(d.phone)}" placeholder="Ej. 584121234567" inputmode="tel">
+    <label>Notas internas (para ti)</label><textarea id="m_notes" placeholder="Pago móvil 15/12, referido por…">${esc(d.notes)}</textarea>
+    ${editing ? "" : `
+      <label>Teléfonos permitidos</label>
+      <div class="stepper"><button id="m_minus">−</button><b id="m_max">${max}</b><button id="m_plus">+</button></div>
+      <label>Tipo de licencia</label>
+      <div class="seg"><button data-type="time" class="on">Por tiempo</button><button data-type="lifetime">De por vida</button></div>
+      <div id="m_months">
+        <label>Duración</label>
+        <div class="chips">${[[1,"1 mes"],[3,"3 meses"],[6,"6 meses"],[12,"1 año"]].map(([m,t]) => `<button class="chip ${m===1?"on":""}" data-m="${m}">${t}</button>`).join("")}</div>
+      </div>`}
+    <div class="error" id="m_err"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="m_cancel" style="flex:1">Cancelar</button>
+      <button class="btn primary" id="m_ok" style="flex:2">${editing ? "Guardar" : "Crear licencia"}</button>
+    </div>`, (m, close) => {
+    m.querySelector("#m_cancel").onclick = close;
+    if (!editing) {
+      m.querySelector("#m_minus").onclick = () => { max = Math.max(1, max - 1); m.querySelector("#m_max").textContent = max; };
+      m.querySelector("#m_plus").onclick = () => { max++; m.querySelector("#m_max").textContent = max; };
+      m.querySelectorAll("[data-type]").forEach(b => b.onclick = () => {
+        type = b.dataset.type;
+        m.querySelectorAll("[data-type]").forEach(x => x.classList.toggle("on", x === b));
+        m.querySelector("#m_months").classList.toggle("hidden", type === "lifetime");
+      });
+      m.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+        months = +b.dataset.m;
+        m.querySelectorAll("[data-m]").forEach(x => x.classList.toggle("on", x === b));
+      });
+    }
+    m.querySelector("#m_ok").onclick = async () => {
+      const btn = m.querySelector("#m_ok"); btn.disabled = true;
+      const fields = {
+        client: m.querySelector("#m_client").value.trim(),
+        phone: m.querySelector("#m_phone").value.trim(),
+        notes: m.querySelector("#m_notes").value.trim(),
+      };
+      try {
+        if (editing) {
+          await patch(`/licenses/${l.code}`, fields);
+          close(); toast("Datos guardados"); await loadAll(); return;
+        }
+        const code = genCode();
+        const data = {...fields, maxDevices:max, type, status:"active", createdAt:new Date(),
+          expiresAt: type === "lifetime" ? null : new Date(Date.now() + months * 30 * DAY)};
+        await api(`/licenses?documentId=${code}`, "POST", {fields: toFields(data)});
+        close(); await loadAll(); openCode = code; render();
+        createdModal(licenses.find(x => x.code === code));
+      } catch (e) { m.querySelector("#m_err").textContent = e.message; btn.disabled = false; }
+    };
+  });
+}
+
+function createdModal(l){
+  if (!l) return;
+  modal(`
+    <h2>Licencia creada</h2>
+    <p class="muted small" style="margin-top:6px">Envíale este código a ${esc(l.data.client || "tu cliente")}.</p>
+    <div class="bigcode">${l.code}</div>
+    <div class="row">
+      <button class="btn" id="c_copy" style="flex:1">Copiar</button>
+      <button class="btn wa" id="c_wa" style="flex:2">Enviar por WhatsApp</button>
+    </div>
+    <button class="btn block" id="c_close" style="margin-top:10px">Listo</button>`, (m, close) => {
+    m.querySelector("#c_copy").onclick = () => copy(l.code);
+    m.querySelector("#c_wa").onclick = () => sendWhatsApp(l);
+    m.querySelector("#c_close").onclick = close;
+  });
+}
+
+function dateModal(l){
+  const cur = l.data.expiresAt || new Date(Date.now() + 30*DAY);
+  modal(`
+    <h2>Fecha de vencimiento</h2>
+    <label>Vence el</label><input type="date" id="d_date" value="${cur.toISOString().slice(0,10)}">
+    <div class="row" style="margin-top:16px">
+      <button class="btn" id="d_cancel" style="flex:1">Cancelar</button>
+      <button class="btn primary" id="d_ok" style="flex:2">Guardar</button>
+    </div>`, (m, close) => {
+    m.querySelector("#d_cancel").onclick = close;
+    m.querySelector("#d_ok").onclick = async () => {
+      const v = m.querySelector("#d_date").value; if (!v) return;
+      try {
+        await patch(`/licenses/${l.code}`, {type:"time", expiresAt: new Date(v + "T23:59:59")});
+        close(); toast("Fecha guardada"); await loadAll();
+      } catch (e) { toast(e.message) }
+    };
+  });
+}
+
+function settingsModal(){
+  modal(`
+    <h2>Ajustes</h2>
+    <p class="muted small" style="margin-top:6px">Tus clientes verán un botón de WhatsApp cuando su licencia esté pendiente, vencida o bloqueada.</p>
+    <label>Tu WhatsApp de soporte (con código de país)</label><input id="s_wa" value="${esc(support.whatsapp)}" placeholder="Ej. 584141234567" inputmode="tel">
+    <label>Mensaje que el cliente te enviará</label><input id="s_msg" value="${esc(support.message)}" placeholder="Hola, quiero activar o renovar mi Control TV">
+    <label>Enlace de descarga del APK</label><input value="${APK_URL}" readonly onclick="this.select()">
+    <div class="row" style="margin-top:16px">
+      <button class="btn" id="s_cancel" style="flex:1">Cancelar</button>
+      <button class="btn primary" id="s_ok" style="flex:2">Guardar</button>
+    </div>`, (m, close) => {
+    m.querySelector("#s_cancel").onclick = close;
+    m.querySelector("#s_ok").onclick = async () => {
+      try {
+        const data = {whatsapp: m.querySelector("#s_wa").value.trim(), message: m.querySelector("#s_msg").value.trim()};
+        await patch("/settings/public", data);
+        support = data; close(); toast("Ajustes guardados");
+      } catch (e) { toast(e.message) }
+    };
+  });
+}
+
+/* ---------------- boot ---------------- */
+function showLogin(msg){
+  $("#app").classList.add("hidden"); $("#login").classList.remove("hidden");
+  $("#loginError").textContent = msg || "";
+  $("#email").value = load("ctv_email") || "";
+}
+async function showApp(){
+  $("#login").classList.add("hidden"); $("#app").classList.remove("hidden");
+  $("#who").textContent = session?.email || load("ctv_email") || "";
+  try { await loadAll(); } catch (e) {
+    if (e.message === "NO_SESSION") return showLogin();
+    $("#list").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+$("#loginBtn").onclick = async () => {
+  const btn = $("#loginBtn"); btn.disabled = true; $("#loginError").textContent = "";
+  try { await login($("#email").value.trim(), $("#password").value); await showApp(); }
+  catch (e) {
+    const m = e.message;
+    $("#loginError").textContent = /INVALID|PASSWORD|EMAIL/.test(m) ? "Correo o contraseña incorrectos." : m;
+  }
+  btn.disabled = false;
+};
+$("#password").addEventListener("keydown", e => { if (e.key === "Enter") $("#loginBtn").click(); });
+$("#logoutBtn").onclick = () => { session = null; store("ctv_refresh", null); showLogin(); };
+$("#refreshBtn").onclick = () => loadAll().then(() => toast("Actualizado")).catch(e => toast(e.message));
+$("#settingsBtn").onclick = settingsModal;
+$("#newBtn").onclick = () => licenseModal(null);
+$("#search").addEventListener("input", render);
+
+if (!API_KEY || !PROJECT_ID) {
+  document.body.innerHTML = `<div class="login"><div class="card"><h2>Falta configurar</h2><p class="muted" style="margin-top:8px">Escribe tu API_KEY y PROJECT_ID de Firebase al inicio del código de este archivo.</p></div></div>`;
+} else if (load("ctv_refresh")) {
+  showApp();
+} else {
+  showLogin();
+}
+</script>
+</body>
+</html>
