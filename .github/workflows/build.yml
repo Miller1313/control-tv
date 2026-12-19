@@ -2,7 +2,6 @@ name: Compilar APK
 
 on:
   push:
-    branches: [ main ]
   workflow_dispatch:
 
 permissions:
@@ -36,9 +35,11 @@ jobs:
           path: ControlTV.apk
 
       - name: Notas de la versión
+        if: github.ref == 'refs/heads/main'
         run: git log -1 --pretty=%s > notas.txt
 
       - name: Publicar en Releases
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
