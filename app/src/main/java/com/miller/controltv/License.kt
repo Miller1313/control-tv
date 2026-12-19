@@ -17,8 +17,8 @@ import java.util.TimeZone
 
 /** Firebase project used for licences. Empty = licensing turned off. */
 object LicenseConfig {
-    const val API_KEY = ""
-    const val PROJECT_ID = ""
+    const val API_KEY = "AIzaSyD7GDz7729LDYDGkoSmNdhL2zTtfK2Fswk"
+    const val PROJECT_ID = "control-tv-adc04"
 
     /** SHA-256 of the certificate the official APK is signed with. */
     const val SIGNATURE = "22788D04BDD4392C04194BAC031710E66A50477BD2F7BE6BA28C65A01807D796"
